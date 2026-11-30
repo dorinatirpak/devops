@@ -1,7 +1,6 @@
 # Neon Requiem
 
-Five-in-a-row (Gomoku, 15×15). Enter your name once, then either **Find Opponent** (online matchmaking against another real player on their own device) or **Play vs AI**. Match history and a leaderboard are stored in PostgreSQL. Internally the stack is still called `amoba` (compose project, folder, images).
-University DevOps project: the focus is the **testing → CI/CD → Docker deployment** lifecycle.
+Five-in-a-row (Gomoku, 15×15). Enter your name, then either **Find Opponent** (online matchmaking against another real player on their own device) or **Play vs AI**. Match history and a leaderboard are stored in PostgreSQL.
 
 | Tier | Tech | Container | Host port |
 | ------ | ------ | ----------- | ----------- |
@@ -11,8 +10,7 @@ University DevOps project: the focus is the **testing → CI/CD → Docker deplo
 
 > **Isolation from `hazi-projekt`:** the old project already uses host ports 8080/4000.
 > Neon Requiem uses its own compose project name (`amoba`), its own folder (`~/amoba`), its own
-> networks and volume, and ports 8090/4010. Deploying Neon Requiem never touches `~/hazi-projekt`.
-> To make Neon Requiem take over 8080/4000 later, stop `hazi-projekt` and change `FRONTEND_PORT`/`BACKEND_PORT`.
+> networks and volume, and ports 8090/4010.
 
 ---
 
@@ -63,8 +61,8 @@ University DevOps project: the focus is the **testing → CI/CD → Docker deplo
 
 ## 2. Nginx Proxy Manager setup (one time)
 
-1. **Cloudflare:** add an `A` record `amoba` → the VPS public IP (same as your other records).
-   If you use the orange-cloud proxy, set SSL/TLS mode to *Full (strict)*.
+1. **Cloudflare:** add an `A` record `amoba` → the VPS public IP.
+   If one uses the orange-cloud proxy, set SSL/TLS mode to *Full (strict)*.
 2. **NPM (`https://<server>:8181`) → Hosts → Proxy Hosts → Add**
    * Domain: `amoba.devops-ora.tech`
    * Scheme `http`, Forward Hostname/IP: **the same host/IP you used for the hazi-projekt proxy host**
@@ -113,7 +111,7 @@ The two Docker Hub repositories are created automatically by the first push. Kee
 (free accounts get only one private repository, and the server pulls without logging in). The
 images contain no secrets: the database password lives only in `~/amoba/.env` on the server.
 
-Create a dedicated deploy key instead of reusing your personal Oracle key:
+Create a dedicated deploy key instead of reusing personal Oracle key:
 
 ```bash
 ssh-keygen -t ed25519 -C "github-actions-amoba" -f amoba_deploy -N ""
@@ -129,15 +127,15 @@ expensive ones at the top. Each rule is tested at the lowest level that can see 
 only check what lower ones cannot (that the pieces work together). No tests for trivial UI details.
 
 ```text
-            ▲  E2E (2)          full stack in a real browser · minutes · CI only
-           ▲▲▲  Integration (3)  Express + real PostgreSQL + WebSocket · seconds
-          ▲▲ ▲▲  Component (4)    React UI + fake server · ~1 s each
+            ▲     E2E (2)          full stack in a real browser · minutes · CI only
+           ▲▲▲    Integration (3)  Express + real PostgreSQL + WebSocket · seconds
+          ▲▲ ▲▲   Component (4)    React UI + fake server · ~1 s each
          ▲▲▲▲▲▲▲  Unit (7)         pure game and lobby logic · milliseconds
 ```
 
 | Level | Tool | Tests | What they protect |
 | ------- | ------ | ------: | ------------------- |
-| Unit | Vitest | 7 | Win detection edge cases (four is not enough, no wrap-around, draw), AI wins before blocking; lobby pairing, one seat per name (no self-play), server-side turn rules, server-decided wins, forfeits |
+| Unit | Vitest | 7 | Win detection edge cases (four is not enough, no wrap-around, draw), AI wins before blocking; lobby pairing, one seat per name, server-side turn rules, server-decided wins, forfeits |
 | Component | **React Testing Library** + fake WebSocket | 4 | Name required, online game driven only by server-confirmed moves, "name taken" error, AI turn hand-over |
 | Integration | Vitest + Supertest + `ws` + **real PostgreSQL** | 3 | AI results stored and aggregated into the leaderboard; forged or invalid results rejected; two WebSocket clients matched, game played and saved by the server |
 | E2E | **Playwright** (Chromium) on the real compose stack, ARM64 runner | 2 | Two separate browsers play a full online match; AI game |
@@ -145,7 +143,7 @@ only check what lower ones cannot (that the pieces work together). No tests for 
 The deploy job adds a final smoke test (`/api/health` and the frontend on the server) after every
 release, so the live system is checked too.
 
-### Every test, one by one
+### Tests
 
 Each test file starts with a header (type, what it tests, what is faked, what it needs, how to run
 it), and every test has a numbered list of what it checks, with matching numbers in the code.
@@ -155,11 +153,11 @@ it), and every test has a numbered list of what it checks, with matching numbers
 | 1 | Unit | `frontend/src/game/logic.test.js` | only a real line of five wins; a full board without one is a draw | Win detection incl. edge cases (4 is not enough, no wrap-around to the next row), draw detection |
 | 2 | Unit | `frontend/src/game/logic.test.js` | the AI takes its own win first, otherwise blocks an open four | The AI's priorities: win > block |
 | 3 | Unit | `backend/tests/unit/lobby.test.js` | queues the first player and pairs them with the next one | Matchmaking: queue, pairing, X/O assignment |
-| 4 | Unit | `backend/tests/unit/lobby.test.js` | gives one seat per name, so nobody can play against themselves | **Security:** no duplicate or generic names, no self-play |
+| 4 | Unit | `backend/tests/unit/lobby.test.js` | gives one seat per name | **Security:** no duplicate or generic names, no self-play |
 | 5 | Unit | `backend/tests/unit/lobby.test.js` | rejects moves out of turn, on taken cells and off the board | **Security:** the server validates every move |
 | 6 | Unit | `backend/tests/unit/lobby.test.js` | decides the winner on the server, records the match and frees both players | Server-side result, saving, state reset |
 | 7 | Unit | `backend/tests/unit/lobby.test.js` | counts leaving a running game as a loss, but not before the first move | Edge case: forfeits |
-| 8 | Component | `frontend/src/App.test.jsx` | requires a real name before matchmaking or an AI game can start | Input validation in the UI |
+| 8 | Component | `frontend/src/App.test.jsx` | requires a name before matchmaking or an AI game can start | Input validation in the UI |
 | 9 | Component | `frontend/src/App.test.jsx` | matches you with a real opponent and plays the moves the server confirms | The whole online flow; the UI follows the server; the browser never saves online results |
 | 10 | Component | `frontend/src/App.test.jsx` | explains when the name is already playing online, without storing the name | The UI side of the one-seat-per-name rule; **privacy:** the name is never saved on the device |
 | 11 | Component | `frontend/src/App.test.jsx` | hands the turn to the AI visibly, then back to you | Turn hand-over with the deliberate AI delay |
@@ -169,7 +167,7 @@ it), and every test has a numbered list of what it checks, with matching numbers
 | 15 | E2E | `e2e/tests/game.spec.js` | online: two separate browsers are matched and play through the server | Two real browsers play through every container |
 | 16 | E2E | `e2e/tests/game.spec.js` | PvE: the AI takes a visible turn and hands it back | An AI game on the real stack |
 
-Why Playwright over Cypress: first-class headless Chromium in GitHub Actions
+Why Playwright: first-class headless Chromium in GitHub Actions
 (`npx playwright install --with-deps`), official linux-arm64 builds (so the same suite can also run
 on the VPS: `BASE_URL=https://amoba.devops-ora.tech npx playwright test`), auto-waiting assertions
 (no flaky sleeps), and an HTML report + traces uploaded as a pipeline artifact.
@@ -186,7 +184,7 @@ What each command needs, from the bottom of the pyramid up:
 | `cd e2e; npm test` | the whole stack running (Docker) | see below |
 
 If a dependency is missing, the integration and E2E suites stop with one message that says what to
-start. No Docker on your machine? That's fine: CI runs every level on every push and pull request.
+start. No Docker on machine, is fine: CI runs every level on every push and pull request.
 
 ```powershell
 # Integration tests: a throwaway Postgres on port 5433 (5432 is often taken by a local PostgreSQL install)
@@ -220,8 +218,8 @@ All data lives in one table (`matches`); the leaderboard is computed from it. Pi
 | Nuclear (wipe the volume) | `cd ~/amoba && docker compose down -v && docker compose up -d --wait` | deletes the Postgres volume; the backend recreates the table on start |
 | Local stack | `./scripts/reset-db.sh` from the repo root | same, against your local compose stack |
 
-Containers keep running for the first three options, so the site never goes down. Never run
-`docker compose down -v` inside `~/hazi-projekt` by mistake — always `cd ~/amoba` first.
+Containers keep running for the first three options, so the site never goes down. Do not run
+`docker compose down -v` inside `~/hazi-projekt` — always `cd ~/amoba` first.
 
 To inspect the data: `cd ~/amoba && docker compose exec db psql -U amoba -d amoba -c "SELECT * FROM matches ORDER BY id DESC LIMIT 10;"`
 
