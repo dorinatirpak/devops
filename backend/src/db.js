@@ -51,7 +51,7 @@ export async function listMatches(pool, limit = 20) {
   return rows;
 }
 
-export async function getLeaderboard(pool, limit = 10) {
+export async function getLeaderboard(pool, limit = 3) {
   const { rows } = await pool.query(
     `WITH results AS (
        SELECT player_x AS name,
