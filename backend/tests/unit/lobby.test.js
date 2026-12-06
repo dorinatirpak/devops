@@ -1,23 +1,18 @@
 /**
- * ============================================================================
- *  UNIT TESTS – online matchmaking               Testing Pyramid level: 1 (base)
- * ============================================================================
- *  Type:     Unit test (Vitest)
- *  Tests:    backend/src/lobby.js – the Lobby class, the server-side "referee"
- *            of online games. It
- *              - queues players and pairs them (matchmaking)
- *              - allows only one seat per name
- *              - checks every move (turn order, free cell, valid cell)
- *              - decides the winner and asks for the match to be saved
- *              - handles players who leave (forfeit)
- *  Fakes:    the network. Instead of real WebSockets, conn() creates a fake
- *            "connection" that simply records every message the Lobby sends
- *            to it. Saving to the database (onFinish) is a spy function.
- *  Needs:    nothing (no server, no database)
- *  Speed:    milliseconds
- *  Run:      cd backend  ->  npm test
- * ============================================================================
+ * UNIT TESTS – online matchmaking - Testing Pyramid level: 1 (base)
+
+ * Type: Unit test (Vitest)
+ * Tests: The Lobby class, the server-side "referee" of online games. It
+ * - queues players and pairs them (matchmaking)
+ *  - allows only one seat per name
+ *  - checks every move (turn order, free cell, valid cell)
+ *  - decides the winner and asks for the match to be saved
+ *  - handles players who leave (forfeit)
+ *  Fakes: - the network. Instead of real WebSockets, conn() creates a fake "connection" that simply records every message the Lobby sends to it. 
+ *    Saving to the database (onFinish) is a spy function.
+ *  Run: cd backend -> npm test
  */
+
 import { describe, it, expect, vi } from 'vitest';
 import { Lobby } from '../../src/lobby.js';
 
@@ -39,20 +34,18 @@ function pairUp(onFinish = vi.fn()) {
   const a = conn();
   const b = conn();
   lobby.join(a, 'Dorina'); // a = X
-  lobby.join(b, 'Bence'); // b = O
+  lobby.join(b, 'Bob'); // b = O
   return { lobby, a, b, onFinish };
 }
 
 describe('Lobby matchmaking (unit)', () => {
-  // --------------------------------------------------------------------------
   // TEST 1 – Matchmaking (business logic)
   // Checks:
-  //   1. the first player is put in the queue, and spaces around the name are trimmed
-  //   2. a single player is NOT paired with anyone
-  //   3. when a second player joins, the two are paired
-  //   4. both players learn their own mark (X/O) and both names
-  //   5. the lobby statistics show 0 waiting, 2 playing
-  // --------------------------------------------------------------------------
+  // 1. the first player is put in the queue, and spaces around the name are trimmed
+  // 2. a single player is NOT paired with anyone
+  // 3. when a second player joins, the two are paired
+  // 4. both players learn their own mark (X/O) and both names
+  // 5. the lobby statistics show 0 waiting, 2 playing
   it('queues the first player and pairs them with the next one', () => {
     const lobby = new Lobby({ random: () => 0 });
     const a = conn();
@@ -61,23 +54,19 @@ describe('Lobby matchmaking (unit)', () => {
     expect(a.last('start')).toBeUndefined(); // 2. alone -> no game yet
 
     const b = conn();
-    lobby.join(b, 'Bence'); // 3. second player arrives
-    const players = { X: 'Dorina', O: 'Bence' };
+    lobby.join(b, 'Bob'); // 3. second player arrives
+    const players = { X: 'Dorina', O: 'Bob' };
     expect(a.last('start')).toMatchObject({ you: 'X', players }); // 4. Dorina plays X
-    expect(b.last('start')).toMatchObject({ you: 'O', players }); //    Bence plays O
+    expect(b.last('start')).toMatchObject({ you: 'O', players }); // Bob plays O
     expect(lobby.stats).toEqual({ waiting: 0, playing: 2 }); // 5. nobody left waiting
   });
 
-  // --------------------------------------------------------------------------
   // TEST 2 – One seat per name (security rule)
   // Checks:
-  //   1. a name that is already in the queue is refused, even with different
-  //      capital letters ("dorina" vs "Dorina")
-  //   2. the two connections are NOT paired with each other -> no self-play
-  //   3. generic names like "Player X" are refused (they would merge
-  //      different people into one leaderboard row)
-  //   4. after the first player cancels, the name can be used again
-  // --------------------------------------------------------------------------
+  // 1. a name that is already in the queue is refused, even with different capital letters ("dorina" vs "Dorina")
+  // 2. the two connections are NOT paired with each other -> no self-play
+  // 3. generic names like "Player X" are refused (they would merge different people into one leaderboard row)
+  // 4. after the first player cancels, the name can be used again
   it('gives one seat per name, so nobody can play against themselves', () => {
     const lobby = new Lobby();
     const a = conn();
@@ -95,16 +84,13 @@ describe('Lobby matchmaking (unit)', () => {
     expect(b.last('queued')).toBeDefined(); // 4. the name is free again
   });
 
-  // --------------------------------------------------------------------------
   // TEST 3 – The server checks every move (security rule)
   // Checks:
-  //   1. O cannot move first (X always starts)          -> "Not your turn"
-  //   2. a valid move by X is sent to the opponent too, with whose turn is next
-  //   3. a cell that is already taken cannot be used    -> "Cell already taken"
-  //   4. a cell that does not exist cannot be used      -> "No such cell"
-  // Why: the browser cannot be trusted. Even a modified client cannot cheat,
-  // because the server validates every move.
-  // --------------------------------------------------------------------------
+  // 1. O cannot move first (X always starts) -> "Not your turn"
+  // 2. a valid move by X is sent to the opponent too, with whose turn is next
+  // 3. a cell that is already taken cannot be used -> "Cell already taken"
+  // 4. a cell that does not exist cannot be used -> "No such cell"
+  // The browser cannot be trusted. Even a modified client cannot cheat, because the server validates every move.
   it('rejects moves out of turn, on taken cells and off the board', () => {
     const { lobby, a, b } = pairUp();
     lobby.move(b, 0); // O tries to move first
@@ -118,17 +104,13 @@ describe('Lobby matchmaking (unit)', () => {
     expect(b.last('error')).toMatchObject({ message: 'No such cell' }); // 4.
   });
 
-  // --------------------------------------------------------------------------
   // TEST 4 – The server decides the winner (business logic + state change)
   // Checks:
-  //   1. after five X in a row, BOTH players get the same "end" message with
-  //      the winner, the winning cells and the reason
-  //   2. the match is handed over for saving with the correct data
-  //      (names, mode "pvp", winner, number of moves)
-  //   3. both players are told the match was saved
-  //   4. both players are released: nobody is waiting or playing any more
-  //   5. after the game is over, no further moves are accepted
-  // --------------------------------------------------------------------------
+  // 1. after five X in a row, BOTH players get the same "end" message with the winner, the winning cells and the reason
+  // 2. the match is handed over for saving with the correct data (names, mode "pvp", winner, number of moves)
+  // 3. both players are told the match was saved
+  // 4. both players are released: nobody is waiting or playing any more
+  // 5. after the game is over, no further moves are accepted
   it('decides the winner on the server, records the match and frees both players', async () => {
     const { lobby, a, b, onFinish } = pairUp();
     for (let c = 0; c < 4; c++) {
@@ -139,9 +121,9 @@ describe('Lobby matchmaking (unit)', () => {
 
     const end = { type: 'end', winner: 'X', line: [0, 1, 2, 3, 4], reason: 'five' };
     expect(a.last('end')).toEqual(end); // 1. the winner is told...
-    expect(b.last('end')).toEqual(end); //    ...and so is the loser
+    expect(b.last('end')).toEqual(end); // ...and so is the loser
     // 2. 9 moves in total: X played 5, O played 4.
-    expect(onFinish).toHaveBeenCalledWith({ playerX: 'Dorina', playerO: 'Bence', mode: 'pvp', winner: 'X', moves: 9 });
+    expect(onFinish).toHaveBeenCalledWith({ playerX: 'Dorina', playerO: 'Bob', mode: 'pvp', winner: 'X', moves: 9 });
     await flush();
     expect(a.last('saved')).toBeDefined(); // 3. "your match was saved"
     expect(lobby.stats).toEqual({ waiting: 0, playing: 0 }); // 4. both released
@@ -150,19 +132,15 @@ describe('Lobby matchmaking (unit)', () => {
     expect(b.last('error')).toMatchObject({ code: 'bad_move' }); // 5.
   });
 
-  // --------------------------------------------------------------------------
   // TEST 5 – Leaving a game (edge case)
   // Checks:
-  //   1. leaving BEFORE the first move: the opponent is told, but the game is
-  //      NOT saved (e.g. an accidental disconnect right after pairing)
-  //   2. leaving AFTER a move: it counts as a loss (forfeit), the opponent
-  //      wins, and the result IS saved - so rage-quitting doesn't help
-  // --------------------------------------------------------------------------
+  // 1. leaving BEFORE the first move: the opponent is told, but the game is NOT saved (e.g. an accidental disconnect right after pairing)
+  // 2. leaving AFTER a move: it counts as a loss (forfeit), the opponent wins, and the result IS saved - so rage-quitting doesn't help
   it('counts leaving a running game as a loss, but not before the first move', () => {
     const early = pairUp();
     early.lobby.leave(early.b); // O leaves before anyone moved
     expect(early.a.last('end')).toMatchObject({ winner: 'X', reason: 'forfeit' }); // 1. X is told
-    expect(early.onFinish).not.toHaveBeenCalled(); //    but nothing is saved
+    expect(early.onFinish).not.toHaveBeenCalled(); // but nothing is saved
 
     const late = pairUp();
     late.lobby.move(late.a, 112); // X makes a move (centre of the board)
