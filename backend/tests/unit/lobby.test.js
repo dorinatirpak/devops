@@ -33,7 +33,7 @@ function pairUp(onFinish = vi.fn()) {
   const lobby = new Lobby({ onFinish, random: () => 0 });
   const a = conn();
   const b = conn();
-  lobby.join(a, 'Dorina'); // a = X
+  lobby.join(a, 'Alice'); // a = X
   lobby.join(b, 'Bob'); // b = O
   return { lobby, a, b, onFinish };
 }
@@ -49,21 +49,21 @@ describe('Lobby matchmaking (unit)', () => {
   it('queues the first player and pairs them with the next one', () => {
     const lobby = new Lobby({ random: () => 0 });
     const a = conn();
-    lobby.join(a, '  Dorina '); // extra spaces on purpose
-    expect(a.last('queued')).toEqual({ type: 'queued', name: 'Dorina' }); // 1. queued, name cleaned
+    lobby.join(a, '  Alice '); // extra spaces on purpose
+    expect(a.last('queued')).toEqual({ type: 'queued', name: 'Alice' }); // 1. queued, name cleaned
     expect(a.last('start')).toBeUndefined(); // 2. alone -> no game yet
 
     const b = conn();
     lobby.join(b, 'Bob'); // 3. second player arrives
-    const players = { X: 'Dorina', O: 'Bob' };
-    expect(a.last('start')).toMatchObject({ you: 'X', players }); // 4. Dorina plays X
+    const players = { X: 'Alice', O: 'Bob' };
+    expect(a.last('start')).toMatchObject({ you: 'X', players }); // 4. Alice plays X
     expect(b.last('start')).toMatchObject({ you: 'O', players }); // Bob plays O
     expect(lobby.stats).toEqual({ waiting: 0, playing: 2 }); // 5. nobody left waiting
   });
 
   // TEST 2 – One seat per name (security rule)
   // Checks:
-  // 1. a name that is already in the queue is refused, even with different capital letters ("dorina" vs "Dorina")
+  // 1. a name that is already in the queue is refused, even with different capital letters ("Alice" vs "Alice")
   // 2. the two connections are NOT paired with each other -> no self-play
   // 3. generic names like "Player X" are refused (they would merge different people into one leaderboard row)
   // 4. after the first player cancels, the name can be used again
@@ -71,8 +71,8 @@ describe('Lobby matchmaking (unit)', () => {
     const lobby = new Lobby();
     const a = conn();
     const b = conn();
-    lobby.join(a, 'Dorina');
-    lobby.join(b, 'dorina'); // same person, different case
+    lobby.join(a, 'Alice');
+    lobby.join(b, 'alice'); // same person, different case
     expect(b.last('error')).toMatchObject({ code: 'name_taken' }); // 1. refused
     expect(a.last('start')).toBeUndefined(); // 2. no game was started
 
@@ -80,7 +80,7 @@ describe('Lobby matchmaking (unit)', () => {
     expect(b.last('error')).toMatchObject({ code: 'bad_name' }); // 3. refused
 
     lobby.leave(a); // the first player cancels the search
-    lobby.join(b, 'Dorina');
+    lobby.join(b, 'Alice');
     expect(b.last('queued')).toBeDefined(); // 4. the name is free again
   });
 
@@ -123,7 +123,7 @@ describe('Lobby matchmaking (unit)', () => {
     expect(a.last('end')).toEqual(end); // 1. the winner is told...
     expect(b.last('end')).toEqual(end); // ...and so is the loser
     // 2. 9 moves in total: X played 5, O played 4.
-    expect(onFinish).toHaveBeenCalledWith({ playerX: 'Dorina', playerO: 'Bob', mode: 'pvp', winner: 'X', moves: 9 });
+    expect(onFinish).toHaveBeenCalledWith({ playerX: 'Alice', playerO: 'Bob', mode: 'pvp', winner: 'X', moves: 9 });
     await flush();
     expect(a.last('saved')).toBeDefined(); // 3. "your match was saved"
     expect(lobby.stats).toEqual({ waiting: 0, playing: 0 }); // 4. both released

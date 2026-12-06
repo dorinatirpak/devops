@@ -1,20 +1,14 @@
 /**
- * ============================================================================
- *  INTEGRATION TEST – online play over WebSocket   Testing Pyramid level: 3
- * ============================================================================
- *  Type:     Integration test (Vitest + the "ws" WebSocket client + Supertest)
- *  Tests:    the pieces of online play WORKING TOGETHER:
- *              backend/src/ws.js     the WebSocket endpoint (/api/ws)
- *              backend/src/lobby.js  matchmaking and the game rules
- *              backend/src/db.js     saving the result in PostgreSQL
- *            The unit tests check the Lobby alone with fake connections; this
- *            test uses a real HTTP server, real WebSocket connections and a
- *            real database.
- *  Fakes:    nothing. (random() is fixed so that the first player is always X.)
- *  Needs:    a throwaway PostgreSQL database (see testDb.js)
- *  Speed:    about a second
- *  Run:      cd backend  ->  npm run test:integration
- * ============================================================================
+ * INTEGRATION TEST – online play over WebSocket - Testing Pyramid level: 3
+ * Type: Integration test (Vitest + the "ws" WebSocket client + Supertest)
+ * Tests: the pieces of online play WORKING TOGETHER:
+ * backend/src/ws.js - the WebSocket endpoint (/api/ws)
+ * backend/src/lobby.js - matchmaking and the game rules
+ * backend/src/db.js - saving the result in PostgreSQL
+ * The unit tests check the Lobby alone with fake connections; this test uses a real HTTP server, real WebSocket connections and a real database.
+ * (random() is fixed so that the first player is always X.)
+ * Needs: a throwaway PostgreSQL database (see testDb.js)
+ * Run: cd backend -> npm run test:integration
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import request from 'supertest';
@@ -56,11 +50,9 @@ afterAll(async () => {
 
 /**
  * A small test client = one player's browser connection.
- *   send(msg)          sends a message to the server
- *   next(type, match)  waits for the next message of that type from the server
- *                      (optionally one that also matches a condition)
- * Both players receive every move, so the test waits for a SPECIFIC move
- * (by cell index), not just "any move".
+ * send(msg) - sends a message to the server
+ * next(type, match) - waits for the next message of that type from the server (optionally one that also matches a condition)
+ * Both players receive every move, so the test waits for a SPECIFIC move (by cell index), not just "any move".
  */
 async function client() {
   const ws = new WebSocket(url);
@@ -86,18 +78,14 @@ async function client() {
 }
 
 describe('Online matchmaking over WebSocket (integration)', () => {
-  // --------------------------------------------------------------------------
   // TEST 1 – A whole online game through the real network and database
   // Checks:
-  //   1. Alice joins over a real WebSocket and is queued; the REST endpoint
-  //      /api/lobby shows 1 waiting player (WebSocket and REST share state)
-  //   2. Bob joins -> both are paired: Alice is X, Bob is O
-  //   3. they play alternately; every move travels to the OTHER player
-  //   4. Alice completes five -> Bob is told "X wins (five in a row)"
-  //   5. the server confirms the match was saved
-  //   6. GET /api/matches reads it back from PostgreSQL with the right data
-  //      (names, mode "pvp", winner X, 9 moves)
-  // --------------------------------------------------------------------------
+  // 1. Alice joins over a real WebSocket and is queued; the REST endpoint /api/lobby shows 1 waiting player (WebSocket and REST share state)
+  // 2. Bob joins -> both are paired: Alice is X, Bob is O
+  // 3. they play alternately; every move travels to the OTHER player
+  // 4. Alice completes five -> Bob is told "X wins (five in a row)"
+  // 5. the server confirms the match was saved
+  // 6. GET /api/matches reads it back from PostgreSQL with the right data (names, mode "pvp", winner X, 9 moves)
   it('pairs two players, plays the game on the server and stores the result', async () => {
     const a = await client(); // Alice's connection
     const b = await client(); // Bob's connection
@@ -113,7 +101,7 @@ describe('Online matchmaking over WebSocket (integration)', () => {
     expect(await b.next('start')).toMatchObject({ you: 'O' });
 
     // 3. Four rounds: Alice (X) on row 0, Bob (O) on row 1.
-    //    After each move, wait until the OTHER player has received it.
+    // After each move, wait until the OTHER player has received it.
     for (let c = 0; c < 4; c++) {
       a.send({ type: 'move', index: c });
       await b.next('move', (m) => m.index === c);
