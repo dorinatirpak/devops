@@ -62,7 +62,7 @@ export async function getLeaderboard(pool, limit = 3) {
               (winner = 'O')::int, (winner = 'X')::int, (winner = 'draw')::int
        FROM matches
      )
-     -- "Dorina" and "dorina" are the same player
+     -- "Jane Doe" and "jane doe" are the same player
      SELECT MIN(name)      AS name,
             SUM(win)::int  AS wins,
             SUM(loss)::int AS losses,

@@ -1,34 +1,34 @@
 /**
- * UNIT TESTS – online matchmaking - Testing Pyramid level: 1 (base)
+ * UNIT TESZTEK – online párosítás - Tesztpiramis szint: 1 (alap)
 
- * Type: Unit test (Vitest)
- * Tests: The Lobby class, the server-side "referee" of online games. It
- * - queues players and pairs them (matchmaking)
- *  - allows only one seat per name
- *  - checks every move (turn order, free cell, valid cell)
- *  - decides the winner and asks for the match to be saved
- *  - handles players who leave (forfeit)
- *  Fakes: - the network. Instead of real WebSockets, conn() creates a fake "connection" that simply records every message the Lobby sends to it. 
- *    Saving to the database (onFinish) is a spy function.
- *  Run: cd backend -> npm test
+ * Típus: Unit teszt (Vitest)
+ * Mit tesztel: a Lobby osztályt, az online játékok szerveroldali "játékvezetőjét". Ez
+ * - sorba állítja és párba rendezi a játékosokat (matchmaking)
+ *  - egy névvel csak egy helyet enged
+ *  - minden lépést ellenőriz (lépéssorrend, szabad cella, létező cella)
+ *  - eldönti a győztest, és kéri a meccs mentését
+ *  - kezeli a kilépő játékosokat (feladás)
+ *  Hamisítványok: - a hálózat. Valódi WebSocket helyett a conn() egy ál-"kapcsolatot" hoz létre, amely egyszerűen eltárol minden üzenetet, amit a Lobby küld neki.
+ *    Az adatbázisba mentés (onFinish) egy kém (spy) függvény.
+ *  Futtatás: cd backend -> npm test
  */
 
 import { describe, it, expect, vi } from 'vitest';
 import { Lobby } from '../../src/lobby.js';
 
-// Fake connection: c.messages collects everything the Lobby sends;
-// c.last('start') returns the most recent message of that type.
+// Ál-kapcsolat: a c.messages gyűjt mindent, amit a Lobby küld;
+// a c.last('start') az adott típusú legutolsó üzenetet adja vissza.
 const conn = () => {
   const c = { messages: [], send: (m) => c.messages.push(m) };
   c.last = (type) => [...c.messages].reverse().find((m) => m.type === type);
   return c;
 };
-// Lets asynchronous work (saving the match) finish before we check the result.
+// Megvárja, hogy az aszinkron munka (a meccs mentése) befejeződjön, mielőtt ellenőrizzük az eredményt.
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-// Shortcut used by several tests: creates a Lobby and two paired players.
-// random() = 0 makes the colour choice predictable: the first player gets X.
-// onFinish is a spy (vi.fn) so we can check what would be saved to the database.
+// Több teszt által használt rövidítés: létrehoz egy Lobbyt és két összepárosított játékost.
+// A random() = 0 kiszámíthatóvá teszi a színválasztást: az első játékos kapja az X-et.
+// Az onFinish egy kém (vi.fn), így ellenőrizhetjük, mi kerülne az adatbázisba.
 function pairUp(onFinish = vi.fn()) {
   const lobby = new Lobby({ onFinish, random: () => 0 });
   const a = conn();
@@ -39,113 +39,113 @@ function pairUp(onFinish = vi.fn()) {
 }
 
 describe('Lobby matchmaking (unit)', () => {
-  // TEST 1 – Matchmaking (business logic)
-  // Checks:
-  // 1. the first player is put in the queue, and spaces around the name are trimmed
-  // 2. a single player is NOT paired with anyone
-  // 3. when a second player joins, the two are paired
-  // 4. both players learn their own mark (X/O) and both names
-  // 5. the lobby statistics show 0 waiting, 2 playing
+  // 1. TESZT – Párosítás (üzleti logika)
+  // Ellenőrzi:
+  // 1. az első játékos bekerül a várakozósorba, és a név körüli szóközök levágódnak
+  // 2. egyedül álló játékost NEM párosít senkivel
+  // 3. amikor belép egy második játékos, a kettőt összepárosítja
+  // 4. mindkét játékos megtudja a saját jelét (X/O) és mindkét nevet
+  // 5. a lobby statisztikája 0 várakozót és 2 játszót mutat
   it('queues the first player and pairs them with the next one', () => {
     const lobby = new Lobby({ random: () => 0 });
     const a = conn();
-    lobby.join(a, '  Alice '); // extra spaces on purpose
-    expect(a.last('queued')).toEqual({ type: 'queued', name: 'Alice' }); // 1. queued, name cleaned
-    expect(a.last('start')).toBeUndefined(); // 2. alone -> no game yet
+    lobby.join(a, '  Alice '); // szándékosan extra szóközökkel
+    expect(a.last('queued')).toEqual({ type: 'queued', name: 'Alice' }); // 1. sorban van, a név megtisztítva
+    expect(a.last('start')).toBeUndefined(); // 2. egyedül van -> még nincs játék
 
     const b = conn();
-    lobby.join(b, 'Bob'); // 3. second player arrives
+    lobby.join(b, 'Bob'); // 3. megérkezik a második játékos
     const players = { X: 'Alice', O: 'Bob' };
-    expect(a.last('start')).toMatchObject({ you: 'X', players }); // 4. Alice plays X
-    expect(b.last('start')).toMatchObject({ you: 'O', players }); // Bob plays O
-    expect(lobby.stats).toEqual({ waiting: 0, playing: 2 }); // 5. nobody left waiting
+    expect(a.last('start')).toMatchObject({ you: 'X', players }); // 4. Alice az X
+    expect(b.last('start')).toMatchObject({ you: 'O', players }); // Bob az O
+    expect(lobby.stats).toEqual({ waiting: 0, playing: 2 }); // 5. senki sem várakozik
   });
 
-  // TEST 2 – One seat per name (security rule)
-  // Checks:
-  // 1. a name that is already in the queue is refused, even with different capital letters ("Alice" vs "Alice")
-  // 2. the two connections are NOT paired with each other -> no self-play
-  // 3. generic names like "Player X" are refused (they would merge different people into one leaderboard row)
-  // 4. after the first player cancels, the name can be used again
+  // 2. TESZT – Egy név = egy hely (biztonsági szabály)
+  // Ellenőrzi:
+  // 1. a már sorban álló nevet elutasítja, más kis- és nagybetűkkel írva is ("Alice" vs. "alice")
+  // 2. a két kapcsolatot NEM párosítja egymással -> nem lehet önmagad ellen játszani
+  // 3. az általános neveket, pl. "Player X", elutasítja (különböző embereket vonnának össze egy ranglista-sorba)
+  // 4. miután az első játékos kilép a keresésből, a név újra használható
   it('gives one seat per name, so nobody can play against themselves', () => {
     const lobby = new Lobby();
     const a = conn();
     const b = conn();
     lobby.join(a, 'Alice');
-    lobby.join(b, 'alice'); // same person, different case
-    expect(b.last('error')).toMatchObject({ code: 'name_taken' }); // 1. refused
-    expect(a.last('start')).toBeUndefined(); // 2. no game was started
+    lobby.join(b, 'alice'); // ugyanaz a személy, más írásmóddal
+    expect(b.last('error')).toMatchObject({ code: 'name_taken' }); // 1. elutasítva
+    expect(a.last('start')).toBeUndefined(); // 2. nem indult játék
 
-    lobby.join(b, 'Player X'); // generic names would merge leaderboard rows
-    expect(b.last('error')).toMatchObject({ code: 'bad_name' }); // 3. refused
+    lobby.join(b, 'Player X'); // az általános nevek összevonnák a ranglista sorait
+    expect(b.last('error')).toMatchObject({ code: 'bad_name' }); // 3. elutasítva
 
-    lobby.leave(a); // the first player cancels the search
+    lobby.leave(a); // az első játékos megszakítja a keresést
     lobby.join(b, 'Alice');
-    expect(b.last('queued')).toBeDefined(); // 4. the name is free again
+    expect(b.last('queued')).toBeDefined(); // 4. a név újra szabad
   });
 
-  // TEST 3 – The server checks every move (security rule)
-  // Checks:
-  // 1. O cannot move first (X always starts) -> "Not your turn"
-  // 2. a valid move by X is sent to the opponent too, with whose turn is next
-  // 3. a cell that is already taken cannot be used -> "Cell already taken"
-  // 4. a cell that does not exist cannot be used -> "No such cell"
-  // The browser cannot be trusted. Even a modified client cannot cheat, because the server validates every move.
+  // 3. TESZT – A szerver minden lépést ellenőriz (biztonsági szabály)
+  // Ellenőrzi:
+  // 1. O nem léphet elsőként (mindig X kezd) -> "Not your turn"
+  // 2. X érvényes lépését az ellenfél is megkapja, azzal együtt, hogy ki következik
+  // 3. foglalt cellára nem lehet lépni -> "Cell already taken"
+  // 4. nem létező cellára nem lehet lépni -> "No such cell"
+  // A böngészőben nem lehet megbízni. Még egy módosított kliens sem tud csalni, mert a szerver minden lépést ellenőriz.
   it('rejects moves out of turn, on taken cells and off the board', () => {
     const { lobby, a, b } = pairUp();
-    lobby.move(b, 0); // O tries to move first
+    lobby.move(b, 0); // O próbál elsőként lépni
     expect(b.last('error')).toMatchObject({ code: 'bad_move', message: 'Not your turn' }); // 1.
 
-    lobby.move(a, 0); // X plays the top-left cell
-    expect(b.last('move')).toEqual({ type: 'move', index: 0, mark: 'X', next: 'O' }); // 2. O sees it
-    lobby.move(b, 0); // O tries the same cell
+    lobby.move(a, 0); // X a bal felső cellára lép
+    expect(b.last('move')).toEqual({ type: 'move', index: 0, mark: 'X', next: 'O' }); // 2. O is látja
+    lobby.move(b, 0); // O ugyanarra a cellára próbál lépni
     expect(b.last('error')).toMatchObject({ message: 'Cell already taken' }); // 3.
-    lobby.move(b, 999); // the board only has cells 0-224
+    lobby.move(b, 999); // a táblán csak 0-224 cellák vannak
     expect(b.last('error')).toMatchObject({ message: 'No such cell' }); // 4.
   });
 
-  // TEST 4 – The server decides the winner (business logic + state change)
-  // Checks:
-  // 1. after five X in a row, BOTH players get the same "end" message with the winner, the winning cells and the reason
-  // 2. the match is handed over for saving with the correct data (names, mode "pvp", winner, number of moves)
-  // 3. both players are told the match was saved
-  // 4. both players are released: nobody is waiting or playing any more
-  // 5. after the game is over, no further moves are accepted
+  // 4. TESZT – A szerver dönti el a győztest (üzleti logika + állapotváltozás)
+  // Ellenőrzi:
+  // 1. öt X egy sorban után MINDKÉT játékos ugyanazt az "end" üzenetet kapja a győztessel, a nyerő cellákkal és az okkal
+  // 2. a meccset a helyes adatokkal adja át mentésre (nevek, "pvp" mód, győztes, lépések száma)
+  // 3. mindkét játékos értesítést kap, hogy a meccs mentve lett
+  // 4. mindkét játékos felszabadul: senki sem várakozik és senki sem játszik
+  // 5. a játék vége után több lépést nem fogad el
   it('decides the winner on the server, records the match and frees both players', async () => {
     const { lobby, a, b, onFinish } = pairUp();
     for (let c = 0; c < 4; c++) {
-      lobby.move(a, c); // X on row 0: cells 0, 1, 2, 3
-      lobby.move(b, 15 + c); // O on row 1: cells 15, 16, 17, 18
+      lobby.move(a, c); // X a 0. sorban: 0, 1, 2, 3. cella
+      lobby.move(b, 15 + c); // O az 1. sorban: 15, 16, 17, 18. cella
     }
-    lobby.move(a, 4); // X completes five: cells 0-4
+    lobby.move(a, 4); // X kirakja az ötöst: 0-4. cella
 
     const end = { type: 'end', winner: 'X', line: [0, 1, 2, 3, 4], reason: 'five' };
-    expect(a.last('end')).toEqual(end); // 1. the winner is told...
-    expect(b.last('end')).toEqual(end); // ...and so is the loser
-    // 2. 9 moves in total: X played 5, O played 4.
+    expect(a.last('end')).toEqual(end); // 1. a győztes értesül...
+    expect(b.last('end')).toEqual(end); // ...és a vesztes is
+    // 2. Összesen 9 lépés: X 5-öt, O 4-et lépett.
     expect(onFinish).toHaveBeenCalledWith({ playerX: 'Alice', playerO: 'Bob', mode: 'pvp', winner: 'X', moves: 9 });
     await flush();
-    expect(a.last('saved')).toBeDefined(); // 3. "your match was saved"
-    expect(lobby.stats).toEqual({ waiting: 0, playing: 0 }); // 4. both released
+    expect(a.last('saved')).toBeDefined(); // 3. "a meccsed mentve lett"
+    expect(lobby.stats).toEqual({ waiting: 0, playing: 0 }); // 4. mindketten felszabadultak
 
-    lobby.move(b, 50); // the game is over: no more moves
+    lobby.move(b, 50); // a játéknak vége: nincs több lépés
     expect(b.last('error')).toMatchObject({ code: 'bad_move' }); // 5.
   });
 
-  // TEST 5 – Leaving a game (edge case)
-  // Checks:
-  // 1. leaving BEFORE the first move: the opponent is told, but the game is NOT saved (e.g. an accidental disconnect right after pairing)
-  // 2. leaving AFTER a move: it counts as a loss (forfeit), the opponent wins, and the result IS saved - so rage-quitting doesn't help
+  // 5. TESZT – Kilépés egy játékból (határeset)
+  // Ellenőrzi:
+  // 1. kilépés az első lépés ELŐTT: az ellenfél értesül, de a játék NEM mentődik (pl. véletlen kapcsolatszakadás közvetlenül a párosítás után)
+  // 2. kilépés egy lépés UTÁN: vereségnek számít (feladás), az ellenfél nyer, és az eredmény MENTŐDIK - így a dühös kilépés nem segít
   it('counts leaving a running game as a loss, but not before the first move', () => {
     const early = pairUp();
-    early.lobby.leave(early.b); // O leaves before anyone moved
-    expect(early.a.last('end')).toMatchObject({ winner: 'X', reason: 'forfeit' }); // 1. X is told
-    expect(early.onFinish).not.toHaveBeenCalled(); // but nothing is saved
+    early.lobby.leave(early.b); // O kilép, mielőtt bárki lépett volna
+    expect(early.a.last('end')).toMatchObject({ winner: 'X', reason: 'forfeit' }); // 1. X értesül
+    expect(early.onFinish).not.toHaveBeenCalled(); // de semmi sem mentődik
 
     const late = pairUp();
-    late.lobby.move(late.a, 112); // X makes a move (centre of the board)
-    late.lobby.leave(late.a); // then X leaves
-    expect(late.b.last('end')).toMatchObject({ winner: 'O', reason: 'forfeit' }); // 2. O wins
-    expect(late.onFinish).toHaveBeenCalledWith(expect.objectContaining({ winner: 'O', moves: 1 })); // and it is saved
+    late.lobby.move(late.a, 112); // X lép egyet (a tábla közepére)
+    late.lobby.leave(late.a); // aztán X kilép
+    expect(late.b.last('end')).toMatchObject({ winner: 'O', reason: 'forfeit' }); // 2. O nyer
+    expect(late.onFinish).toHaveBeenCalledWith(expect.objectContaining({ winner: 'O', moves: 1 })); // és mentődik
   });
 });
