@@ -1,22 +1,22 @@
 /**
- * COMPONENT TESTS – the React app - Testing Pyramid level: 2
- * Type: Component test (Vitest + React Testing Library + user-event)
- * Tests: frontend/src/App.jsx and the screens it shows (home, matchmaking,
- * online game, AI game). The app is rendered in a simulated browser
- * (jsdom) and used the way a person would: typing, clicking and
- * reading what is on the screen - not by calling functions directly.
- * Fakes: the whole backend:
- * - mockFetch() answers the REST calls (/api/health, /api/leaderboard, /api/matches) with prepared data
- * - FakeSocket  replaces the WebSocket; the TEST plays the role of the matchmaking server and decides what it "says"
- *  Run: cd frontend -> npm test
+ * KOMPONENSTESZTEK – a React alkalmazás - Tesztpiramis szint: 2
+ * Típus: Komponensteszt (Vitest + React Testing Library + user-event)
+ * Mit tesztel: frontend/src/App.jsx és az általa megjelenített képernyők (kezdőképernyő, párosítás,
+ * online játék, AI elleni játék). Az alkalmazás egy szimulált böngészőben
+ * (jsdom) fut, és úgy használjuk, ahogy egy ember tenné: gépelünk, kattintunk,
+ * és azt olvassuk, ami a képernyőn van - nem közvetlenül hívunk függvényeket.
+ * Hamisítványok: a teljes backend:
+ * - a mockFetch() előre elkészített adatokkal válaszol a REST hívásokra (/api/health, /api/leaderboard, /api/matches)
+ * - a FakeSocket helyettesíti a WebSocketet; a TESZT játssza a párosító szerver szerepét, és ő dönti el, mit "mond"
+ *  Futtatás: cd frontend -> npm test
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import App, { AI_NAME } from './App';
 
-// Fake REST backend: every fetch() call gets a prepared answer, 
-// so the tests never depend on a running API. Returns the mock so a test can check which requests the app made.
+// Ál REST backend: minden fetch() hívás előre elkészített választ kap,
+// így a tesztek sosem függenek egy futó API-tól. Visszaadja a mockot, így a teszt ellenőrizheti, milyen kéréseket küldött az app.
 function mockFetch({ leaderboard = [], matches = [] } = {}) {
   const fetchMock = vi.fn(async (url, options = {}) => {
     const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
@@ -30,18 +30,18 @@ function mockFetch({ leaderboard = [], matches = [] } = {}) {
   return fetchMock;
 }
 
-// Fake WebSocket: replaces the browser's WebSocket class.
-// ws.sent everything the app sent to the "server"
-// ws.receive(msg) the test pretends the server sent this message to the app
+// Ál WebSocket: a böngésző WebSocket osztályát helyettesíti.
+// ws.sent: minden, amit az app a "szervernek" küldött
+// ws.receive(msg): a teszt úgy tesz, mintha a szerver ezt az üzenetet küldte volna az appnak
 class FakeSocket {
   static OPEN = 1;
-  static all = []; // every socket the app opened, so a test can count them
+  static all = []; // minden socket, amit az app megnyitott, így a teszt meg tudja számolni őket
   constructor(url) {
     this.url = url;
     this.readyState = 0;
     this.sent = [];
     FakeSocket.all.push(this);
-    // Like a real socket, it "connects" a moment later.
+    // Mint egy valódi socket, egy pillanattal később "kapcsolódik".
     queueMicrotask(() => {
       this.readyState = FakeSocket.OPEN;
       this.onopen?.();
@@ -53,15 +53,15 @@ class FakeSocket {
   close() {
     this.readyState = 3;
   }
-  /** Server -> browser */
+  /** Szerver -> böngésző */
   receive(msg) {
     act(() => this.onmessage?.({ data: JSON.stringify(msg) }));
   }
 }
 const lastSocket = () => FakeSocket.all.at(-1);
 
-// Every test starts clean: no sockets, the fake WebSocket installed,
-// and afterwards the fakes and any browser storage are removed.
+// Minden teszt tisztán indul: nincsenek socketek, az ál WebSocket be van állítva,
+// utána pedig a hamisítványokat és a böngésző tárolóját töröljük.
 beforeEach(() => {
   FakeSocket.all = [];
   vi.stubGlobal('WebSocket', FakeSocket);
@@ -71,7 +71,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-// Types a name into the "Your name" field, like a user would.
+// Beír egy nevet a "Your name" mezőbe, ahogy egy felhasználó tenné.
 async function enterName(user, name) {
   const input = screen.getByLabelText('Your name');
   await user.clear(input);
@@ -79,148 +79,148 @@ async function enterName(user, name) {
 }
 
 describe('<App /> (react-testing-library)', () => {
-  // TEST 1 – A real name is required (validation)
-  // Checks:
-  // 1. clicking "Find Opponent" with an empty name shows "Enter a name"
-  // 2. a generic name ("Player X") with "Play vs AI" shows "Pick something more personal"
-  // 3. in both cases NO connection to the matchmaking server is opened
-  // 4. no game board appears - the player stays on the home screen
+  // 1. TESZT – Valódi név kötelező (validáció)
+  // Ellenőrzi:
+  // 1. üres névvel a "Find Opponent" gombra kattintva megjelenik: "Enter a name"
+  // 2. általános névvel ("Player X") a "Play vs AI" gombra kattintva megjelenik: "Pick something more personal"
+  // 3. egyik esetben SEM nyílik kapcsolat a párosító szerverhez
+  // 4. nem jelenik meg játéktábla - a játékos a kezdőképernyőn marad
   it('requires a real name before matchmaking or an AI game can start', async () => {
     mockFetch();
     const user = userEvent.setup();
     render(<App />);
 
-    // 1. Empty name + "Find Opponent".
+    // 1. Üres név + "Find Opponent".
     await user.click(screen.getByRole('button', { name: 'Find Opponent' }));
-    // The error is linked to the input (accessible description), so screen readers announce it too.
+    // A hibaüzenet a beviteli mezőhöz van kötve (akadálymentes leírás), így a képernyőolvasók is felolvassák.
     expect(screen.getByLabelText('Your name')).toHaveAccessibleDescription('Enter a name');
 
-    // 2. Generic name + "Play vs AI".
+    // 2. Általános név + "Play vs AI".
     await enterName(user, 'Player X');
     await user.click(screen.getByRole('button', { name: 'Play vs AI' }));
     expect(screen.getByLabelText('Your name')).toHaveAccessibleDescription('Pick something more personal');
 
-    expect(FakeSocket.all).toHaveLength(0); // 3. no WebSocket was opened
-    expect(screen.queryByRole('grid')).not.toBeInTheDocument(); // 4. no board
+    expect(FakeSocket.all).toHaveLength(0); // 3. nem nyílt WebSocket
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument(); // 4. nincs tábla
   });
 
-  // TEST 2 – An online game, step by step (complex state changes)
-  // The test acts as the server and walks through a whole online game.
-  // Checks:
-  // 1. "Find Opponent" opens a WebSocket to /api/ws and sends {join, name}
-  // 2. "queued" -> the screen says "Waiting for a challenger, Dorina…"
-  // 3. "start"-> the board appears, "Your turn", Dorina is marked "you"
-  // 4. clicking a cell only SENDS the move; the cell stays empty until the server confirms it (the server is the referee, not the browser)
-  // 5. server confirms -> the X appears, "Waiting for Bob", board locked
-  // 6. opponent's move arrives -> "Your turn" again, board unlocked
-  // 7. "end" -> "Bob wins", the winning line is highlighted
-  // 8. "saved" -> the leaderboard is reloaded
-  // 9. the browser NEVER posts the online result itself (security rule)
+  // 2. TESZT – Egy online játék lépésről lépésre (összetett állapotváltozások)
+  // A teszt játssza a szerver szerepét, és végigvisz egy teljes online játékot.
+  // Ellenőrzi:
+  // 1. a "Find Opponent" WebSocketet nyit a /api/ws címre, és elküldi a {join, name} üzenetet
+  // 2. "queued" -> a képernyőn: "Waiting for a challenger, Jane Doe…"
+  // 3. "start" -> megjelenik a tábla, "Your turn", Jane Doe mellett "you" jelölés
+  // 4. egy cellára kattintás csak ELKÜLDI a lépést; a cella üres marad, amíg a szerver meg nem erősíti (a szerver a játékvezető, nem a böngésző)
+  // 5. a szerver megerősíti -> megjelenik az X, "Waiting for Bob", a tábla zárolva
+  // 6. megérkezik az ellenfél lépése -> újra "Your turn", a tábla feloldva
+  // 7. "end" -> "Bob wins", a nyerő vonal ki van emelve
+  // 8. "saved" -> a ranglista újratöltődik
+  // 9. a böngésző SOSEM küldi el maga az online eredményt (biztonsági szabály)
   it('matches you with a real opponent and plays the moves the server confirms', async () => {
     const fetchMock = mockFetch();
     const user = userEvent.setup();
     render(<App />);
 
-    // 1. Join the online queue.
-    await enterName(user, 'Dorina');
+    // 1. Belépés az online várakozósorba.
+    await enterName(user, 'Jane Doe');
     await user.click(screen.getByRole('button', { name: 'Find Opponent' }));
     const ws = lastSocket();
-    expect(ws.url).toMatch(/^ws:\/\/.+\/api\/ws$/); // the matchmaking endpoint
-    await waitFor(() => expect(ws.sent).toEqual([{ type: 'join', name: 'Dorina' }]));
-    // 2. Server: "you are in the queue".
-    ws.receive({ type: 'queued', name: 'Dorina' });
-    expect(screen.getByRole('status')).toHaveTextContent('Waiting for a challenger, Dorina…');
+    expect(ws.url).toMatch(/^ws:\/\/.+\/api\/ws$/); // a párosító végpont
+    await waitFor(() => expect(ws.sent).toEqual([{ type: 'join', name: 'Jane Doe' }]));
+    // 2. Szerver: "sorban állsz".
+    ws.receive({ type: 'queued', name: 'Jane Doe' });
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for a challenger, Jane Doe…');
 
-    // 3. Server: "you were paired with Bob, you play X".
-    ws.receive({ type: 'start', gameId: 1, you: 'X', players: { X: 'Dorina', O: 'Bob' } });
+    // 3. Szerver: "Bobbal kerültél párba, te vagy az X".
+    ws.receive({ type: 'start', gameId: 1, you: 'X', players: { X: 'Jane Doe', O: 'Bob' } });
     expect(screen.getByRole('status')).toHaveTextContent('Your turn');
-    expect(screen.getByTestId('chip-X')).toHaveTextContent(/Dorina\s*you/);
+    expect(screen.getByTestId('chip-X')).toHaveTextContent(/Jane Doe\s*you/);
 
-    // 4. Clicking only asks the server; the stone appears once the server confirms it.
+    // 4. A kattintás csak kérés a szerver felé; a jel akkor jelenik meg, amikor a szerver megerősíti.
     await user.click(screen.getByTestId('cell-7-7'));
-    expect(ws.sent.at(-1)).toEqual({ type: 'move', index: 112 }); // row 7, col 7 = index 112
-    expect(screen.getByTestId('cell-7-7')).toHaveTextContent(''); // still empty
+    expect(ws.sent.at(-1)).toEqual({ type: 'move', index: 112 }); // 7. sor, 7. oszlop = 112-es index
+    expect(screen.getByTestId('cell-7-7')).toHaveTextContent(''); // még üres
 
-    // 5. Server confirms the move; now it's Bob's turn.
+    // 5. A szerver megerősíti a lépést; most Bob következik.
     ws.receive({ type: 'move', index: 112, mark: 'X', next: 'O' });
     expect(screen.getByTestId('cell-7-7')).toHaveTextContent('X');
     expect(screen.getByRole('status')).toHaveTextContent('Waiting for Bob');
-    expect(screen.getByTestId('cell-0-0')).toBeDisabled(); // not your turn
+    expect(screen.getByTestId('cell-0-0')).toBeDisabled(); // nem te következel
 
-    // 6. Bob's move arrives; it's Dorina's turn again.
+    // 6. Megérkezik Bob lépése; újra Jane Doe következik.
     ws.receive({ type: 'move', index: 0, mark: 'O', next: 'X' });
     expect(screen.getByRole('status')).toHaveTextContent('Your turn');
     expect(screen.getByTestId('cell-0-1')).toBeEnabled();
 
-    // 7. Server: the game is over, Bob won with cells 0-4.
+    // 7. Szerver: vége a játéknak, Bob nyert a 0-4. cellákkal.
     ws.receive({ type: 'end', winner: 'O', line: [0, 1, 2, 3, 4], reason: 'five' });
     expect(screen.getByRole('status')).toHaveTextContent('Bob wins');
-    expect(screen.getByTestId('cell-0-0')).toHaveClass('cell--win'); // highlighted
+    expect(screen.getByTestId('cell-0-0')).toHaveClass('cell--win'); // kiemelve
 
-    // 8. The server saves online games; the browser only refreshes the leaderboard.
+    // 8. Az online játékokat a szerver menti; a böngésző csak frissíti a ranglistát.
     const lbCalls = () => fetchMock.mock.calls.filter(([u]) => u === '/api/leaderboard').length;
     const before = lbCalls();
     ws.receive({ type: 'saved' });
     await waitFor(() => expect(lbCalls()).toBeGreaterThan(before));
-    // 9. Security rule: the browser never sends an online result to the API.
+    // 9. Biztonsági szabály: a böngésző sosem küld online eredményt az API-nak.
     expect(fetchMock).not.toHaveBeenCalledWith('/api/matches', expect.objectContaining({ method: 'POST' }));
   });
 
-  // TEST 3 – "Name taken" error and name privacy
-  // Checks:
-  // 1. when the server refuses the name, the message is shown as an alert
-  // 2. "Back" returns to the home screen with the name still filled in, so the player only has to change it (kept in memory for this visit)
-  // 3. the name is NOT saved on the device, so after a reload (or for the next person on a shared computer) the field starts empty; 
-  // a name left over from older versions of the app is deleted
-  // 4. a fresh page load starts with an empty name field
+  // 3. TESZT – "Foglalt név" hiba és a név adatvédelme
+  // Ellenőrzi:
+  // 1. ha a szerver elutasítja a nevet, az üzenet figyelmeztetésként (alert) jelenik meg
+  // 2. a "Back" gomb visszavisz a kezdőképernyőre, a név kitöltve marad, így a játékosnak csak módosítania kell (erre a látogatásra memóriában tárolva)
+  // 3. a nevet NEM menti az eszközre, így újratöltés után (vagy a következő embernek egy közös gépen) a mező üresen indul;
+  // az app régebbi verzióiból megmaradt nevet törli
+  // 4. egy friss oldalbetöltés üres névmezővel indul
   it('explains when the name is already playing online, without storing the name', async () => {
     mockFetch();
-    localStorage.setItem('neon-requiem:name', 'Old Name'); // left over from an older version
+    localStorage.setItem('neon-requiem:name', 'Old Name'); // egy régebbi verzióból maradt itt
     const user = userEvent.setup();
     const { unmount } = render(<App />);
-    await enterName(user, 'Dorina');
+    await enterName(user, 'Jane Doe');
     await user.click(screen.getByRole('button', { name: 'Find Opponent' }));
-    // Server: someone called Dorina is already online.
-    lastSocket().receive({ type: 'error', code: 'name_taken', message: 'Dorina is already playing online' });
-    expect(screen.getByRole('alert')).toHaveTextContent('Dorina is already playing online'); // 1.
+    // Szerver: valaki Jane Doe néven már online van.
+    lastSocket().receive({ type: 'error', code: 'name_taken', message: 'Jane Doe is already playing online' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Jane Doe is already playing online'); // 1.
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByLabelText('Your name')).toHaveValue('Dorina'); // 2.
+    expect(screen.getByLabelText('Your name')).toHaveValue('Jane Doe'); // 2.
 
-    expect(localStorage.length).toBe(0); // 3. nothing stored, the old name is gone
+    expect(localStorage.length).toBe(0); // 3. semmi sincs eltárolva, a régi név eltűnt
 
-    unmount(); // 4. "reload": open the app again from scratch
+    unmount(); // 4. "újratöltés": az app újranyitása az elejéről
     render(<App />);
     expect(screen.getByLabelText('Your name')).toHaveValue('');
   });
 
-  // TEST 4 – The turn is handed to the AI visibly (state change + timing)
-  // The AI computes its move instantly, so the app waits ~0.9 s on purpose to make the hand-over readable instead of a flash.
-  // Checks:
-  // 1. the AI game starts with "Neon AI" as O and "Your turn"
-  // 2. right after your move: "Neon AI is thinking", the board is dimmed (board--waiting) and you cannot click
-  // 3. after the pause: exactly the AI's stone appears, marked as the last move (cell--last ring)
-  // 4. then it is "Your turn" again and the board is active
+  // 4. TESZT – A kör láthatóan átkerül az AI-hoz (állapotváltozás + időzítés)
+  // Az AI azonnal kiszámolja a lépését, ezért az app szándékosan ~0,9 mp-et vár, hogy az átadás követhető legyen, ne csak egy villanás.
+  // Ellenőrzi:
+  // 1. az AI elleni játék "Neon AI"-jal mint O-val és "Your turn" felirattal indul
+  // 2. közvetlenül a lépésed után: "Neon AI is thinking", a tábla elhalványul (board--waiting), és nem tudsz kattintani
+  // 3. a szünet után pontosan az AI jele jelenik meg, utolsó lépésként jelölve (cell--last gyűrű)
+  // 4. ezután újra "Your turn", és a tábla aktív
   it('hands the turn to the AI visibly, then back to you', async () => {
     mockFetch();
     const user = userEvent.setup();
     render(<App />);
-    await enterName(user, 'Dorina');
+    await enterName(user, 'Jane Doe');
     await user.click(screen.getByRole('button', { name: 'Play vs AI' }));
 
-    // 1. Game against the AI has started.
+    // 1. Elindult a játék az AI ellen.
     expect(screen.getByTestId('chip-O')).toHaveTextContent(AI_NAME);
     expect(screen.getByRole('status')).toHaveTextContent('Your turn');
 
-    // 2. Your move -> the AI "thinks" and the board is locked.
+    // 2. A te lépésed -> az AI "gondolkodik", a tábla zárolva.
     await user.click(screen.getByTestId('cell-7-7'));
     expect(screen.getByRole('status')).toHaveTextContent(`${AI_NAME} is thinking`);
     expect(screen.getByRole('grid')).toHaveClass('board--waiting');
     expect(screen.getByTestId('cell-0-0')).toBeDisabled();
 
-    // 3. Wait (up to 3 s) for the AI's O to appear; it has the "last move" ring.
+    // 3. Vár (legfeljebb 3 mp-ig), amíg megjelenik az AI O-ja; rajta van az "utolsó lépés" gyűrű.
     expect(await screen.findByRole('gridcell', { name: /: O$/ }, { timeout: 3000 })).toHaveClass('cell--last');
-    // 4. The turn is back with you.
+    // 4. A kör visszakerült hozzád.
     expect(screen.getByRole('status')).toHaveTextContent('Your turn');
     expect(screen.getByRole('grid')).not.toHaveClass('board--waiting');
   });
